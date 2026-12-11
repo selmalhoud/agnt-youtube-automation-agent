@@ -1046,3 +1046,30 @@ body.scrolled .topbar { border-color: rgba(151, 167, 195, .32); }
 .comment-card { border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 8px; margin-bottom: 12px; }
 .comment-original { opacity: 0.8; font-size: 0.9rem; white-space: pre-wrap; margin: 0; }
 .comment-card textarea { width: 100%; min-height: 72px; resize: vertical; }
+
+/* Simply AI Business channel workshop; keep the upstream palette for other forks. */
+body.simply-brand {
+  --bg: #0b1630;
+  --surface-1: #101e38;
+  --surface-2: #142745;
+  --surface-3: #1a3152;
+  --surface-inset: #0b172b;
+  --text: #f5f9ff;
+  --text-2: #c6d8ec;
+  --muted: #9badc6;
+  --red: #89e8c8;
+  --red-hot: #b6f9e2;
+  --red-deep: #4cb899;
+  --red-soft: rgba(137, 232, 200, .13);
+  --shadow-cta: 0 2px 18px rgba(76, 184, 153, .23);
+  --ring: 0 0 0 3px rgba(137, 232, 200, .29);
+  background: radial-gradient(1000px 550px at 85% -10%, #193658, transparent 65%), var(--bg);
+}
+body.simply-brand .brand-mark, body.simply-brand .button.primary { color: #081a27; background: #89e8c8; }
+body.simply-brand .aurora, body.simply-brand .spotlight { display: none; }
+#youtube-connect { margin-top: 12px; }
+#youtube-connect .button { flex-shrink: 0; }
+@media (max-width: 650px) {
+  body.simply-brand #youtube-connect { align-items: stretch; flex-direction: column; gap: 12px; }
+  body.simply-brand #youtube-connect .button { justify-content: center; align-self: flex-start; white-space: normal; }
+}

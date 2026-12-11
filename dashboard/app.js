@@ -114,7 +114,13 @@ function renderDashboard() {
   const scheduled = state.schedule.filter(item => item.status === 'scheduled');
   const actionableJobs = state.jobs.filter(job => ['queued', 'running', 'failed', 'interrupted'].includes(job.status));
 
+  const simply = state.profile?.channel_name === 'Simply AI Business';
   $('#brand-name').textContent = state.profile?.channel_name || 'Automation Studio';
+  document.body.classList.toggle('simply-brand', simply);
+  if (simply) document.title = 'Simply AI Business | Private Workshop';
+  $('#youtube-connect')?.classList.toggle('hidden', !state.system.youtubeOAuthReady);
+  const setupHint = $('#setup-banner code');
+  if (setupHint && simply) setupHint.textContent = state.system.youtubeOAuthReady ? 'Google consent required' : 'Google client not configured';
   $('#setup-banner').classList.toggle('hidden', !state.system.setupRequired);
   $('#system-label').textContent = state.system.setupRequired
     ? 'Setup required'
@@ -1803,7 +1809,6 @@ setInterval(() => refreshDashboard(true), 8000);
 const youtubeConnect = $('#youtube-connect');
 const youtubeConnectButton = $('#youtube-connect-button');
 if (youtubeConnect && youtubeConnectButton) {
-  youtubeConnect.hidden = false;
   youtubeConnectButton.addEventListener('click', async () => {
     try {
       const result = await api('/api/oauth/youtube/start', { method: 'POST' });

@@ -7,9 +7,6 @@
   <meta name="theme-color" content="#06080c">
   <title>YouTube Automation Studio</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff4d5e'/%3E%3Cpath d='M12 9.5v13l11-6.5z' fill='white'/%3E%3C/svg%3E">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -39,10 +36,6 @@
     </aside>
 
     <main>
-      <section id="youtube-connect" class="panel" hidden>
-        <button type="button" id="youtube-connect-button">Connect intended YouTube channel</button>
-        <p>Google handles consent on its own site. This step does not upload a video.</p>
-      </section>
       <header class="topbar">
         <div>
           <p class="eyebrow" id="view-eyebrow">OPERATOR OVERVIEW</p>
@@ -59,6 +52,10 @@
 
       <section id="overview-view" class="view active">
         <div id="setup-banner" class="setup-banner hidden"><div><strong>Finish setup to activate your agents</strong><p>The operator console is ready, but generation and publishing stay disabled until credentials are configured.</p></div><code>npm run walkthrough</code></div>
+        <section id="youtube-connect" class="setup-banner hidden">
+          <div><strong>Connect Simply AI Business to YouTube</strong><p>Google handles consent on its own site. Connecting does not upload a video.</p></div>
+          <button class="button secondary" type="button" id="youtube-connect-button">Connect intended YouTube channel</button>
+        </section>
         <div class="stats-grid">
           <article class="stat"><span>Needs review</span><strong id="stat-review">—</strong><small>waiting for a decision</small></article>
           <article class="stat"><span>Scheduled</span><strong id="stat-scheduled">—</strong><small>next 30 days</small></article>

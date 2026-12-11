@@ -75,6 +75,7 @@ function registerYouTubeOAuth(app, protect, credentials, options = {}) {
       return res.status(502).type('text').send('Google authorization could not be checked. No videos were uploaded. Check the Google Cloud client and retry.');
     }
   });
+  return true;
 }
 
 module.exports = { registerYouTubeOAuth, scopes };

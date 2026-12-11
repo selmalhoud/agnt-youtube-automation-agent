@@ -380,7 +380,7 @@ class YouTubeAutomationAgent {
   setupAPI() {
     this.app.disable('x-powered-by');
     this.app.use(express.json({ limit: '1mb' }));
-    registerYouTubeOAuth(this.app, this.requireAPIKey(), this.credentials);
+    this.youtubeOAuthReady = registerYouTubeOAuth(this.app, this.requireAPIKey(), this.credentials);
     this.app.use(express.static(path.join(__dirname, 'dashboard')));
 
     if (!process.env.API_KEY) {
@@ -535,6 +535,7 @@ class YouTubeAutomationAgent {
           channelStrategy, operatorRuns, readiness, engagement, experiments,
           system: {
             initialized: this.isInitialized,
+            youtubeOAuthReady: this.youtubeOAuthReady || false,
             setupRequired: this.setupRequired,
             uptime: process.uptime(),
             activeJobs: this.activeJobs.size,
