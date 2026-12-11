@@ -169,3 +169,44 @@ test('roadmap persists across SQLite restart without overwriting edits or duplic
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test('a pinned channel upload is private and cannot release on a packaging failure', async () => {
+  const fs = require('node:fs/promises');
+  const path = require('node:path');
+  const os = require('node:os');
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'simply-upload-'));
+  process.env.EXPECTED_YOUTUBE_CHANNEL_ID = target;
+  try {
+    const thumb = path.join(root, 'thumb.jpg');
+    const captions = path.join(root, 'caps.srt');
+    await fs.writeFile(thumb, 'fixture');
+    await fs.writeFile(captions, 'fixture');
+    const states = [];
+    let writes = 0;
+    const agent = new PublishingSchedulingAgent({ updateScheduleEntry: async entry => states.push(entry.status) }, {});
+    agent.getVideoStream = async () => null;
+    agent.youtube = { ...client([channel(target)]), videos: {
+      insert: async req => {
+        assert.equal(req.requestBody.status.privacyStatus, 'private');
+        assert.equal(req.requestBody.status.publishAt, undefined);
+        writes++;
+        return { data: { id: 'fixture-upload' } };
+      },
+      list: async () => ({ data: { items: [{ snippet: { channelId: target }, status: { privacyStatus: 'private' } }] } }),
+      update: async () => assert.fail('This workflow never promotes a video without Studio checks')
+    } };
+    agent.uploadThumbnail = async () => { throw new Error('thumbnail rejected'); };
+    agent.publishQueue = [{ id: 'fixture', productionId: 'prod', status: 'scheduled', publishTime: new Date().toISOString(), metadata: {
+      seo: { title: 'A real reviewed video', description: 'This is a test fixture. The mock never touches any account.', tags: ['test'] },
+      video: { path: 'fixture.mp4' }, thumbnail: { path: thumb }, captions: { path: captions }, privacyStatus: 'public',
+      audio: { intentionalSilence: true, silenceReason: 'Fixture with no network.', silenceConfirmedAt: 'yes' }
+    } }];
+    await assert.rejects(agent.publishContent('prod'), { code: 'UPLOAD_OUTCOME_UNKNOWN' });
+    await assert.rejects(agent.publishContent('prod'), { code: 'UPLOAD_OUTCOME_UNKNOWN' });
+    assert.equal(writes, 1);
+    assert.equal(states.at(-1), 'reconciliation_required');
+  } finally {
+    delete process.env.EXPECTED_YOUTUBE_CHANNEL_ID;
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

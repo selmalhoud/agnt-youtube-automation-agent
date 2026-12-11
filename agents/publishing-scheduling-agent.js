@@ -164,7 +164,14 @@ class PublishingSchedulingAgent {
       try {
         uploadResult = await this.uploadToYouTube(scheduleEntry, options);
       } catch (error) {
-        if (scheduleEntry.uploadAttempted && this.isUploadOutcomeUnknown(error)) {
+        if (scheduleEntry.youtubeId && scheduleEntry.metadata?.release) {
+          scheduleEntry.status = 'reconciliation_required';
+          scheduleEntry.error = 'Review the recorded private upload before resuming release';
+          await this.db.updateScheduleEntry(scheduleEntry);
+          await this.syncShortStatus(scheduleEntry, 'reconciliation_required', scheduleEntry.error);
+          error.code = 'UPLOAD_OUTCOME_UNKNOWN';
+          error.status = 409;
+        } else if (scheduleEntry.uploadAttempted && this.isUploadOutcomeUnknown(error)) {
           scheduleEntry.status = 'reconciliation_required';
           scheduleEntry.error = 'Upload outcome is unknown; verify the YouTube channel before retrying';
           await this.db.updateScheduleEntry(scheduleEntry);
@@ -181,18 +188,18 @@ class PublishingSchedulingAgent {
       }
       
       // Update database
-      scheduleEntry.status = 'published';
-      scheduleEntry.publishedAt = new Date().toISOString();
+      scheduleEntry.status = scheduleEntry.metadata?.release ? 'private_on_youtube' : 'published';
+      scheduleEntry.publishedAt = scheduleEntry.status === 'published' ? new Date().toISOString() : null;
       scheduleEntry.youtubeId = uploadResult.id;
       scheduleEntry.youtubeUrl = `https://www.youtube.com/watch?v=${uploadResult.id}`;
       
       await this.db.updateScheduleEntry(scheduleEntry);
-      await this.syncShortStatus(scheduleEntry, 'published');
+      await this.syncShortStatus(scheduleEntry, scheduleEntry.status);
       
       // Remove from queue
       this.publishQueue = this.publishQueue.filter(entry => entry.productionId !== scheduleEntry.productionId);
       
-      this.logger.success(`Content published: ${scheduleEntry.youtubeUrl}`);
+      this.logger.success(`YouTube state ${scheduleEntry.status}: ${scheduleEntry.youtubeUrl}`);
       return scheduleEntry;
     } catch (error) {
       this.logger.error('Failed to publish content:', error);
@@ -202,7 +209,12 @@ class PublishingSchedulingAgent {
 
   async uploadToYouTube(scheduleEntry, options = {}) {
     const { metadata } = scheduleEntry;
-    if (process.env.EXPECTED_YOUTUBE_CHANNEL_ID) await verifyExpectedYouTubeChannel(this.youtube);
+    const strictTarget = Boolean(process.env.EXPECTED_YOUTUBE_CHANNEL_ID);
+    if (strictTarget) {
+      await verifyExpectedYouTubeChannel(this.youtube);
+      if (!metadata.thumbnail?.path || !metadata.captions?.path) throw new Error('Verified thumbnail and captions are required before an upload');
+      await Promise.all([fs.access(metadata.thumbnail.path), fs.access(metadata.captions.path)]);
+    }
     const validation = assertValidYouTubeMetadata(metadata.seo);
     if (validation.warnings.length) {
       this.logger.warn(`YouTube metadata warnings: ${validation.warnings.join(' ')}`);
@@ -213,6 +225,7 @@ class PublishingSchedulingAgent {
     const requestedPrivacy = metadata.privacyStatus || process.env.DEFAULT_PRIVACY_STATUS || 'private';
     const scheduledFor = new Date(scheduleEntry.publishTime);
     const futureSchedule = !options.publishNow && Number.isFinite(scheduledFor.getTime()) && scheduledFor.getTime() > Date.now() + 60000;
+    if (strictTarget && futureSchedule && requestedPrivacy !== 'public') throw new Error('A YouTube publish time makes a private upload public; choose Public or omit the date');
     const videoMetadata = {
       snippet: {
         title: safeMetadata.title,
@@ -223,12 +236,12 @@ class PublishingSchedulingAgent {
         defaultAudioLanguage: safeMetadata.defaultAudioLanguage
       },
       status: {
-        privacyStatus: futureSchedule ? 'private' : requestedPrivacy,
+        privacyStatus: strictTarget || futureSchedule ? 'private' : requestedPrivacy,
         selfDeclaredMadeForKids: false,
         containsSyntheticMedia: metadata.containsSyntheticMedia === true
       }
     };
-    if (futureSchedule) videoMetadata.status.publishAt = scheduleEntry.publishTime;
+    if (!strictTarget && futureSchedule) videoMetadata.status.publishAt = scheduleEntry.publishTime;
     
     // Resolve the file before marking the network upload as attempted.
     const videoStream = await this.getVideoStream(metadata.video.path);
@@ -249,6 +262,13 @@ class PublishingSchedulingAgent {
     scheduleEntry.error = null;
     await this.db.updateScheduleEntry(scheduleEntry);
     
+    if (strictTarget) {
+      scheduleEntry.metadata.release = { privacy: requestedPrivacy, publishAt: futureSchedule ? scheduleEntry.publishTime : null, synthetic: metadata.containsSyntheticMedia === true };
+      await this.db.updateScheduleEntry(scheduleEntry);
+      await this.finishPrivateUpload(scheduleEntry);
+      return videoUpload.data;
+    }
+
     // Upload thumbnail
     if (metadata.thumbnail && metadata.thumbnail.path) {
       await this.uploadThumbnail(videoId, metadata.thumbnail.path);
@@ -260,6 +280,20 @@ class PublishingSchedulingAgent {
     }
     
     return videoUpload.data;
+  }
+
+  async finishPrivateUpload(entry) {
+    const videoId = entry.youtubeId;
+    const release = entry.metadata.release;
+    const existing = (await this.youtube.videos.list({ part: 'snippet,status', id: videoId })).data.items?.[0];
+    if (!existing || existing.snippet?.channelId !== process.env.EXPECTED_YOUTUBE_CHANNEL_ID || existing.status?.privacyStatus !== 'private') {
+      throw new Error('The upload could not be verified as private on the authorized channel');
+    }
+    await this.uploadThumbnail(videoId, entry.metadata.thumbnail.path, true);
+    await this.uploadCaptions(videoId, entry.metadata.captions.path, true);
+    if (release.privacy !== 'private') {
+      this.logger.info('Package is private. Check processing, copyright and visibility in Studio before release.');
+    }
   }
 
   async isNarrationReady(audio = {}) {
@@ -281,7 +315,11 @@ class PublishingSchedulingAgent {
   }
 
   async reconcileUploadedVideo(scheduleEntry) {
-    if (process.env.EXPECTED_YOUTUBE_CHANNEL_ID) await verifyExpectedYouTubeChannel(this.youtube);
+    if (process.env.EXPECTED_YOUTUBE_CHANNEL_ID) {
+      await verifyExpectedYouTubeChannel(this.youtube);
+      if (scheduleEntry.status === 'private_on_youtube') return scheduleEntry;
+      throw Object.assign(new Error('Inspect the known upload in YouTube Studio before retrying packaging or release'), { code: 'UPLOAD_OUTCOME_UNKNOWN', status: 409 });
+    }
     const response = await this.youtube.videos.list({ part: 'id,status', id: scheduleEntry.youtubeId });
     if (!response.data.items?.some(video => video.id === scheduleEntry.youtubeId)) {
       scheduleEntry.status = 'reconciliation_required';
@@ -328,7 +366,7 @@ class PublishingSchedulingAgent {
       throw new Error('video file not found — refusing to upload placeholder');
     }
   }
-  async uploadThumbnail(videoId, thumbnailPath) {
+  async uploadThumbnail(videoId, thumbnailPath, strict = false) {
     try {
       const thumbnailBuffer = await fs.readFile(thumbnailPath);
       
@@ -342,6 +380,7 @@ class PublishingSchedulingAgent {
       this.logger.info(`Thumbnail uploaded for video: ${videoId}`);
     } catch (error) {
       this.logger.error(`Failed to upload thumbnail: ${error.message}`);
+      if (strict) throw error;
     }
   }
 
@@ -396,7 +435,7 @@ class PublishingSchedulingAgent {
     return { videoId, title, thumbnailPath: packaging.thumbnailPath };
   }
 
-  async uploadCaptions(videoId, captionsPath) {
+  async uploadCaptions(videoId, captionsPath, strict = false) {
     try {
       const captionsContent = await fs.readFile(captionsPath, 'utf8');
       
@@ -418,6 +457,7 @@ class PublishingSchedulingAgent {
       this.logger.info(`Captions uploaded for video: ${videoId}`);
     } catch (error) {
       this.logger.error(`Failed to upload captions: ${error.message}`);
+      if (strict) throw error;
     }
   }
 
@@ -439,10 +479,12 @@ class PublishingSchedulingAgent {
 
     this.logger.info(`Processing publish queue: ${readyToPublish.length} item(s) ready to publish...`);
 
+    let published = 0;
     for (const entry of readyToPublish) {
       try {
-        await this.publishContent(entry.productionId);
-        this.logger.info(`Auto-published: ${entry.title}`);
+        const outcome = await this.publishContent(entry.productionId);
+        if (outcome.status === 'published') published++;
+        this.logger.info(`Queue processed ${entry.title}: ${outcome.status}`);
       } catch (error) {
         if (['READINESS_BLOCKED', 'CHANNEL_MISMATCH', 'PUBLISH_DISABLED'].includes(error.code)) {
           this.logger.warn(error.message);
@@ -458,7 +500,7 @@ class PublishingSchedulingAgent {
       }
     }
     
-    return readyToPublish.length;
+    return published;
   }
 
   async getUpcomingSchedule(days = 7) {
