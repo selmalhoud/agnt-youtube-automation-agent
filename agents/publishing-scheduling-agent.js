@@ -1,5 +1,6 @@
 const { google } = require('googleapis');
 const fs = require('fs').promises;
+const { verifyExpectedYouTubeChannel } = require('../utils/expected-youtube-channel');
 const fsSync = require('fs');
 const path = require('path');
 const { Logger } = require('../utils/logger');
@@ -100,6 +101,9 @@ class PublishingSchedulingAgent {
 
   async publishContent(contentId, options = {}) {
     try {
+      if (process.env.PUBLISH_ENABLED === 'false') {
+        throw Object.assign(new Error('Publishing is disabled by configuration'), { code: 'PUBLISH_DISABLED', status: 409 });
+      }
       let productionBundle = null;
       if (this.db.getLatestReadinessRun) {
         const readiness = await this.db.getLatestReadinessRun();
@@ -198,6 +202,7 @@ class PublishingSchedulingAgent {
 
   async uploadToYouTube(scheduleEntry, options = {}) {
     const { metadata } = scheduleEntry;
+    if (process.env.EXPECTED_YOUTUBE_CHANNEL_ID) await verifyExpectedYouTubeChannel(this.youtube);
     const validation = assertValidYouTubeMetadata(metadata.seo);
     if (validation.warnings.length) {
       this.logger.warn(`YouTube metadata warnings: ${validation.warnings.join(' ')}`);
@@ -276,6 +281,7 @@ class PublishingSchedulingAgent {
   }
 
   async reconcileUploadedVideo(scheduleEntry) {
+    if (process.env.EXPECTED_YOUTUBE_CHANNEL_ID) await verifyExpectedYouTubeChannel(this.youtube);
     const response = await this.youtube.videos.list({ part: 'id,status', id: scheduleEntry.youtubeId });
     if (!response.data.items?.some(video => video.id === scheduleEntry.youtubeId)) {
       scheduleEntry.status = 'reconciliation_required';
@@ -438,7 +444,7 @@ class PublishingSchedulingAgent {
         await this.publishContent(entry.productionId);
         this.logger.info(`Auto-published: ${entry.title}`);
       } catch (error) {
-        if (error.code === 'READINESS_BLOCKED') {
+        if (['READINESS_BLOCKED', 'CHANNEL_MISMATCH', 'PUBLISH_DISABLED'].includes(error.code)) {
           this.logger.warn(error.message);
           continue;
         }

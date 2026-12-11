@@ -34,6 +34,16 @@ class CredentialManager {
   }
 
   async loadCredentials() {
+    if (process.env.YOUTUBE_WEB_CLIENT_ID && process.env.YOUTUBE_WEB_CLIENT_SECRET && process.env.YOUTUBE_REDIRECT_URI) {
+      this.credentials = {
+        youtube: {
+          client_id: process.env.YOUTUBE_WEB_CLIENT_ID,
+          client_secret: process.env.YOUTUBE_WEB_CLIENT_SECRET,
+          redirect_uris: [process.env.YOUTUBE_REDIRECT_URI]
+        }
+      };
+      return;
+    }
     try {
       const data = await fs.readFile(this.credentialsPath, 'utf8');
       this.credentials = JSON.parse(data);
@@ -43,6 +53,10 @@ class CredentialManager {
   }
 
   async loadTokens() {
+    if (process.env.YOUTUBE_REFRESH_TOKEN) {
+      this.tokens = { youtube: { refresh_token: process.env.YOUTUBE_REFRESH_TOKEN, scope: process.env.YOUTUBE_GRANTED_SCOPES || '' } };
+      return;
+    }
     try {
       const data = await fs.readFile(this.tokensPath, 'utf8');
       this.tokens = JSON.parse(data);
@@ -582,6 +596,7 @@ class CredentialManager {
   }
   // Validation methods
   hasAITextProvider() {
+    if (process.env.PROVIDER_MODE === 'gemini-free') return Boolean(process.env.GEMINI_API_KEY);
     if (this.credentials.openai?.apiKey || this.credentials.gemini?.apiKey || this.credentials.aiProvider?.apiKey) {
       return true;
     }

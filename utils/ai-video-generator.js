@@ -71,8 +71,9 @@ class AIVideoGenerator {
     this.lastNarrationResult = null;
     
     // Initialize AI services with graceful fallback
-    const openaiKey = resolvedCredentials.openai?.apiKey || process.env.OPENAI_API_KEY;
-    const replicateKey = resolvedCredentials.replicate?.apiKey || process.env.REPLICATE_API_TOKEN || process.env.REPLICATE_API_KEY;
+    const freeOnly = process.env.PROVIDER_MODE === 'gemini-free';
+    const openaiKey = freeOnly ? null : resolvedCredentials.openai?.apiKey || process.env.OPENAI_API_KEY;
+    const replicateKey = freeOnly ? null : resolvedCredentials.replicate?.apiKey || process.env.REPLICATE_API_TOKEN || process.env.REPLICATE_API_KEY;
     
     if (openaiKey) {
       this.openai = new OpenAI({ apiKey: openaiKey });
@@ -89,7 +90,7 @@ class AIVideoGenerator {
     }
 
     // Gemini media generation (images + native TTS) — free-tier alternative to OpenAI
-    const geminiKey = resolvedCredentials.gemini?.apiKey || process.env.GEMINI_API_KEY;
+    const geminiKey = freeOnly ? process.env.GEMINI_API_KEY : resolvedCredentials.gemini?.apiKey || process.env.GEMINI_API_KEY;
     if (geminiKey) {
       try {
         const { GoogleGenAI } = require('@google/genai');
@@ -101,12 +102,12 @@ class AIVideoGenerator {
     }
     
     // ElevenLabs configuration
-    this.elevenLabsApiKey = resolvedCredentials.elevenLabs?.apiKey || process.env.ELEVENLABS_API_KEY;
+    this.elevenLabsApiKey = freeOnly ? null : resolvedCredentials.elevenLabs?.apiKey || process.env.ELEVENLABS_API_KEY;
     this.elevenLabsVoiceId = resolvedCredentials.elevenLabs?.voiceId || process.env.ELEVENLABS_VOICE_ID;
     this.elevenLabsModel = process.env.ELEVENLABS_TTS_MODEL || 'eleven_v3';
     
     // Azure Speech configuration
-    this.azureSpeechKey = resolvedCredentials.azure?.speechKey || process.env.AZURE_SPEECH_KEY;
+    this.azureSpeechKey = freeOnly ? null : resolvedCredentials.azure?.speechKey || process.env.AZURE_SPEECH_KEY;
     this.azureSpeechRegion = resolvedCredentials.azure?.speechRegion || process.env.AZURE_SPEECH_REGION;
     this.mediaGeneration = options.mediaGeneration || (this.db
       ? new MediaGenerationService(this.db, resolvedCredentials, { logger: this.logger })
@@ -131,7 +132,7 @@ class AIVideoGenerator {
         generatedPath = await this.generateOpenAITTS(text, outputPath);
       } else if (this.gemini) {
         provider = 'gemini';
-        model = process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts';
+        model = process.env.PROVIDER_MODE === 'gemini-free' ? 'gemini-3.8-flash-tts' : process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts';
         generatedPath = await this.generateGeminiTTS(text, outputPath);
       } else {
         generatedPath = await this.simulateTTSGeneration(text, outputPath);
@@ -214,7 +215,7 @@ class AIVideoGenerator {
   }
 
   async generateGeminiTTS(text, outputPath) {
-    const model = process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts';
+    const model = process.env.PROVIDER_MODE === 'gemini-free' ? 'gemini-3.8-flash-tts' : process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts';
     const voiceName = process.env.GEMINI_TTS_VOICE || 'Kore';
 
     const response = await this.gemini.models.generateContent({
@@ -271,8 +272,8 @@ class AIVideoGenerator {
   }
 
   async generateImage(prompt, imagePath) {
+    if (process.env.PROVIDER_MODE === 'gemini-free') throw new Error('External image generation is disabled in Gemini free mode');
     await fs.mkdir(path.dirname(imagePath), { recursive: true });
-
     const providers = [];
     if (this.openai) {
       providers.push({ name: 'OpenAI', model: OPENAI_IMAGE_MODEL, run: () => this.generateOpenAIImage(prompt, imagePath) });

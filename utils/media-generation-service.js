@@ -18,7 +18,8 @@ class MediaGenerationService {
 
   async settings() {
     const stored = this.db?.getAllSettings ? await this.db.getAllSettings() : {};
-    const provider = process.env.VIDEO_PROVIDER || stored.video_provider || 'slideshow';
+    const freeOnly = process.env.PROVIDER_MODE === 'gemini-free';
+    const provider = freeOnly ? 'slideshow' : process.env.VIDEO_PROVIDER || stored.video_provider || 'slideshow';
     const order = String(process.env.VIDEO_PROVIDER_ORDER || stored.video_provider_order || DEFAULT_PROVIDER_ORDER.join(','))
       .split(',').map(value => value.trim()).filter(Boolean);
     return {
@@ -26,7 +27,7 @@ class MediaGenerationService {
       order,
       mode: process.env.VIDEO_GENERATION_MODE || stored.video_generation_mode || 'hybrid',
       clipDuration: Math.max(3, Number(process.env.VIDEO_CLIP_DURATION || stored.video_clip_duration || 8)),
-      maxGeneratedSeconds: Math.max(0, Number(process.env.VIDEO_MAX_GENERATED_SECONDS || stored.video_max_generated_seconds || 60)),
+      maxGeneratedSeconds: freeOnly ? 0 : Math.max(0, Number(process.env.VIDEO_MAX_GENERATED_SECONDS || stored.video_max_generated_seconds || 60)),
       generateAudio: false,
       resolution: process.env.VIDEO_RESOLUTION || stored.video_resolution || '720p',
       aspectRatio: process.env.VIDEO_ASPECT_RATIO || stored.video_aspect_ratio || '16:9'

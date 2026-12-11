@@ -8,6 +8,8 @@ const { validateYouTubeMetadata } = require('./youtube-metadata-validator');
 const { Logger } = require('./logger');
 const { MediaGenerationService } = require('./media-generation-service');
 
+const { verifyExpectedYouTubeChannel } = require('./expected-youtube-channel');
+
 const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
 
 class ProductionReadinessService {
@@ -236,9 +238,7 @@ class ProductionReadinessService {
   async probeYouTube() {
     if (this.probes.youtube) return this.probes.youtube();
     const youtube = this.credentialManager.getYouTubeClient();
-    const response = await youtube.channels.list({ part: 'snippet,status', mine: true, maxResults: 1 });
-    const channel = response.data?.items?.[0];
-    if (!channel) throw new Error('The authorized Google account does not expose a YouTube channel');
+    const channel = await verifyExpectedYouTubeChannel(youtube);
     return {
       message: `Authorized channel access verified for ${channel.snippet?.title || 'the connected channel'}.`,
       details: { channelId: channel.id, channelTitle: channel.snippet?.title || null }

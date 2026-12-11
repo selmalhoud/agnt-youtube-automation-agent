@@ -239,6 +239,7 @@ class DailyAutomation {
 
   async processPublishQueue() {
     try {
+      if (await this.db.getSetting('auto_publish_enabled') === 'false') return;
       const published = await this.agents.publishing.processPublishQueue();
       
       if (published > 0) {

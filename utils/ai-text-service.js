@@ -76,6 +76,12 @@ class AITextService {
   }
 
   _init(credentials) {
+    if (process.env.PROVIDER_MODE === 'gemini-free') {
+      const key = process.env.GEMINI_API_KEY;
+      if (key) return this._initGemini(key, GEMINI_DEFAULT_MODEL);
+      this.logger.warn('No billing-disabled Gemini project key configured; text generation unavailable');
+      return;
+    }
     const provider = credentials.aiProvider?.provider;
     const apiKey = credentials.aiProvider?.apiKey;
     const model = credentials.aiProvider?.model;
@@ -119,7 +125,7 @@ class AITextService {
   }
 
   async generateText(prompt, options = {}) {
-    const model = options.model || this.model;
+    const model = process.env.PROVIDER_MODE === 'gemini-free' ? GEMINI_DEFAULT_MODEL : options.model || this.model;
     const maxTokens = options.maxTokens || 2048;
     const temperature = options.temperature ?? 0.7;
 
