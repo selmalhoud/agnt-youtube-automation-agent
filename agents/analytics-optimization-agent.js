@@ -99,12 +99,16 @@ class AnalyticsOptimizationAgent {
       
       // Analyze thumbnail performance
       const thumbnailMetrics = await this.analyzeThumbnailPerformance(videoId, period);
+      if (thumbnailMetrics.available && !analytics.simulated) {
+        analytics.views.totalImpressions = thumbnailMetrics.impressions;
+        analytics.views.averageCTR = thumbnailMetrics.clickThroughRate;
+      }
       
       // Analyze title and SEO performance
       const seoMetrics = await this.analyzeSEOPerformance(videoDetails, analytics);
       
       // Generate insights and recommendations
-      const insights = await this.generateInsights(videoDetails, analytics, thumbnailMetrics, seoMetrics);
+      const insights = analytics.simulated ? [] : await this.generateInsights(videoDetails, analytics, thumbnailMetrics, seoMetrics);
       
       const performanceReport = {
         videoId,
@@ -224,15 +228,15 @@ class AnalyticsOptimizationAgent {
       ids: 'channel==MINE',
       startDate,
       endDate,
-      metrics: 'views,impressions,impressionClickThroughRate',
+      metrics: 'views',
       dimensions: 'day',
       filters: `video==${videoId}`
     });
     
     return {
       totalViews: response.data.rows?.reduce((sum, row) => sum + row[1], 0) || 0,
-      totalImpressions: response.data.rows?.reduce((sum, row) => sum + row[2], 0) || 0,
-      averageCTR: this.calculateAverage(response.data.rows?.map(row => row[3]) || []),
+      totalImpressions: null,
+      averageCTR: null,
       dailyData: response.data.rows || []
     };
   }
@@ -389,34 +393,13 @@ class AnalyticsOptimizationAgent {
   }
 
   async analyzeThumbnailPerformance(videoId, period = null) {
-    // Analyze thumbnail click-through rate and impressions
-    try {
-      const response = await this.youtubeAnalytics.reports.query({
-        ids: 'channel==MINE',
-        startDate: period?.startDate || new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        endDate: period?.endDate || new Date().toISOString().split('T')[0],
-        metrics: 'impressions,impressionClickThroughRate',
-        filters: `video==${videoId}`
-      });
-      
-      const data = response.data.rows?.[0] || [0, 0];
-      
-      const ctr = data[1] || 0;
-      
-      return {
-        impressions: data[0] || 0,
-        clickThroughRate: ctr,
-        ctrQuality: this.assessCTRQuality(ctr),
-        recommendations: this.generateThumbnailRecommendations(ctr)
-      };
-    } catch (error) {
-      return {
-        impressions: 0,
-        clickThroughRate: 0,
-        ctrQuality: 'unknown',
-        recommendations: ['Unable to analyze thumbnail performance']
-      };
-    }
+    const dates = period || {};
+    const result = await this.db.getThumbnailReach?.(videoId, dates.startDate, dates.endDate);
+    if (!result) return { available: false, impressions: null, clickThroughRate: null, ctrQuality: 'unknown', recommendations: [] };
+    return {
+      available: true, ...result, ctrQuality: this.assessCTRQuality(result.clickThroughRate),
+      recommendations: this.generateThumbnailRecommendations(result.clickThroughRate)
+    };
   }
 
   async analyzeSEOPerformance(videoDetails, analytics) {
@@ -486,14 +469,14 @@ class AnalyticsOptimizationAgent {
     }
     
     // Thumbnail insights
-    if (thumbnailMetrics.clickThroughRate > 8) {
+    if (thumbnailMetrics.available && thumbnailMetrics.clickThroughRate > 8) {
       insights.push({
         type: 'success',
         category: 'thumbnail',
         message: 'Thumbnail is highly effective at driving clicks',
         impact: 'high'
       });
-    } else if (thumbnailMetrics.clickThroughRate < 3) {
+    } else if (thumbnailMetrics.available && thumbnailMetrics.clickThroughRate < 3) {
       insights.push({
         type: 'warning',
         category: 'thumbnail',
@@ -564,7 +547,7 @@ class AnalyticsOptimizationAgent {
     // CTR score (20 points max)
     const ctrScore = Math.min(20, analytics.views.averageCTR * 2);
     score += ctrScore;
-    maxScore += 20;
+    if (Number.isFinite(analytics.views.averageCTR)) maxScore += 20;
     
     const finalScore = Math.round((score / maxScore) * 100);
     
@@ -730,10 +713,11 @@ class AnalyticsOptimizationAgent {
   getSimulatedAnalytics(_videoId) {
     return {
       simulated: true,
-      views: { totalViews: Math.floor(Math.random() * 50000), averageCTR: Math.random() * 10 },
-      watchTime: { averageViewPercentage: Math.random() * 100 },
-      engagement: { engagementRate: Math.random() * 10 },
-      trafficSources: { sources: [{ source: 'SEARCH', percentage: '30' }] },
+      available: false, reason: 'youtube_analytics_unavailable',
+      views: { totalViews: null, totalImpressions: null, averageCTR: null },
+      watchTime: { averageViewPercentage: null },
+      engagement: { engagementRate: null },
+      trafficSources: { sources: [] },
       outcomes: {
         subscribersAvailable: false, subscribersGained: null, subscribersLost: null,
         netSubscribers: null, revenueAvailable: false, estimatedRevenue: null,
@@ -744,9 +728,7 @@ class AnalyticsOptimizationAgent {
 
   getSimulatedDemographics() {
     return {
-      ageGroups: [['18-24', 30], ['25-34', 40], ['35-44', 20]],
-      gender: [['male', 60], ['female', 40]],
-      primaryAudience: 'Males 25-34'
+      available: false, ageGroups: [], gender: [], primaryAudience: null
     };
   }
 

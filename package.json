@@ -20,7 +20,8 @@
     "credentials:setup": "node utils/credential-manager.js setup",
     "lint": "eslint .",
     "review:check": "node scripts/check-review-package.js",
-    "workshop:seed": "node scripts/seed-simply-workshop.js"
+    "workshop:seed": "node scripts/seed-simply-workshop.js",
+    "analytics:reach": "node scripts/import-reach-report.js"
   },
   "dependencies": {
     "@google-cloud/local-auth": "^3.0.0",

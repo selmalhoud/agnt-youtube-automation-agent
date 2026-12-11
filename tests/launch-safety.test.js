@@ -210,3 +210,33 @@ test('a pinned channel upload is private and cannot release on a packaging failu
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test('thumbnail reach uses dated provider observations weighted by impressions and never invents missing data', async () => {
+  const { Database } = require('../database/db');
+  const { parseThumbnailReach } = require('../utils/thumbnail-reach');
+  const id = '12345678901';
+  const report = `date,channel_id,video_id,video_thumbnail_impressions,video_thumbnail_impressions_ctr\n20261204,${target},${id},100,0.1\n20261205,${target},${id},900,0.03`;
+  const now = '2026-12-09T00:00:00Z';
+  const rows = parseThumbnailReach(report, target, now);
+  assert.throws(() => parseThumbnailReach(report, 'UC1234567890123456789012', now), /another channel/);
+  assert.throws(() => parseThumbnailReach(report.replace('0.03', '3'), target, now), /click-rate fraction/);
+  const db = new Database();
+  const fs = require('node:fs/promises');
+  const path = require('node:path');
+  const os = require('node:os');
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'simply-reach-'));
+  db.dbPath = path.join(root, 'metrics.db');
+  try {
+    await db.initialize();
+    assert.equal(await db.getThumbnailReach(id), null);
+    for (const row of rows) await db.upsertThumbnailReach(row);
+    await db.upsertThumbnailReach({ ...rows[0], impressions: 1, reportCreatedAt: '2026-12-01T00:00:00Z' });
+    const reach = await db.getThumbnailReach(id, '2026-12-04', '2026-12-05');
+    assert.equal(reach.impressions, 1000);
+    assert.ok(Math.abs(reach.clickThroughRate - 3.7) < 0.001);
+    assert.equal(reach.reportDays, 2);
+  } finally {
+    await db.close();
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

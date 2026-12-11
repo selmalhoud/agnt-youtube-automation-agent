@@ -35,6 +35,12 @@ class Database {
 
   async createTables() {
     const tables = [
+      `CREATE TABLE IF NOT EXISTS video_thumbnail_reach (
+        day TEXT NOT NULL, video_id TEXT NOT NULL, impressions INTEGER NOT NULL,
+        click_rate REAL NOT NULL, report_created_at TEXT NOT NULL,
+        PRIMARY KEY (day, video_id)
+      )`,
+
       // Content Strategy
       `CREATE TABLE IF NOT EXISTS content_strategies (
         id TEXT PRIMARY KEY,
@@ -1860,6 +1866,23 @@ class Database {
     );
     
     return rows.map(row => this.deserializeScheduleEntry(row));
+  }
+
+  async upsertThumbnailReach({ day, videoId, impressions, clickRate, reportCreatedAt }) {
+    await this.executeQuery(`INSERT INTO video_thumbnail_reach (day, video_id, impressions, click_rate, report_created_at)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(day, video_id) DO UPDATE SET impressions=excluded.impressions,
+        click_rate=excluded.click_rate, report_created_at=excluded.report_created_at
+      WHERE excluded.report_created_at > video_thumbnail_reach.report_created_at`,
+    [day, videoId, impressions, clickRate, reportCreatedAt]);
+  }
+
+  async getThumbnailReach(videoId, start = '0000-01-01', end = '9999-12-31') {
+    const row = await this.getRow(`SELECT SUM(impressions) AS impressions, SUM(impressions * click_rate) AS clicks,
+      COUNT(*) AS reportDays FROM video_thumbnail_reach WHERE video_id = ? AND day BETWEEN ? AND ?`, [videoId, start, end]);
+    if (!row?.reportDays) return null;
+    return { impressions: row.impressions, clickThroughRate: row.impressions ? row.clicks / row.impressions * 100 : 0,
+      estimatedClicks: row.clicks, reportDays: row.reportDays, evidence: 'YouTube Reporting API reach reports' };
   }
 
   // Analytics methods

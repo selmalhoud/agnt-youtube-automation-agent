@@ -408,9 +408,10 @@ class GrowthExperimentService {
     const ctr = Number(report.thumbnailMetrics?.clickThroughRate ?? views.averageCTR ?? 0);
     const impressions = Number(report.thumbnailMetrics?.impressions ?? views.totalImpressions ?? 0);
     const dailyRows = Array.isArray(views.dailyData) ? views.dailyData : [];
-    const clicks = dailyRows.length
+    if (report.thumbnailMetrics?.available === false) throw this.error('Verified thumbnail reach data is unavailable', 409, 'EXPERIMENT_EVIDENCE_UNAVAILABLE');
+    const clicks = report.thumbnailMetrics?.estimatedClicks ?? (dailyRows.length && dailyRows[0].length >= 4
       ? dailyRows.reduce((sum, row) => sum + (Number(row[2] || 0) * Number(row[3] || 0) / 100), 0)
-      : impressions * ctr / 100;
+      : impressions * ctr / 100);
     return {
       metrics: {
         impressions,
