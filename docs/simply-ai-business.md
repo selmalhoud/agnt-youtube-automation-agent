@@ -6,7 +6,7 @@
 
 From your fork, choose the `simply-ai-business/workflow` branch, then **Code → Codespaces → Create codespace on this branch**. Use the smallest standard machine. Before creating it, check [GitHub billing](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces) and make sure usage will stop at your included allowance or a $0 stop-usage budget is in place. If not, do not create it. Codespaces is for on-demand production, not 24/7 hosting. If it stops, the scheduler stops. Files inside that codespace survive a stop/restart, not deletion or retention expiry. Export approved media and retain a private database backup before deleting or letting it expire.
 
-In the browser terminal, run `cp .env.simply.example .env` once on a new workspace, then `npm start`. In **Ports**, leave `3456` **Private** and open it. Do not make it public. The dashboard initially runs in setup mode, without making generation or publishing calls. It binds only to loopback. Keep working in this same codespace so the callback URL and SQLite/media paths stay stable.
+In the browser terminal, run `cp .env.simply.example .env` once on a new workspace, then `npm run workshop:seed` to add the channel profile and 15-video roadmap, then `npm start`. In **Ports**, leave `3456` **Private** and open it. Do not make it public. The dashboard initially runs in setup mode, without making generation or publishing calls. It binds only to loopback. Keep working in this same codespace so the callback URL and SQLite/media paths stay stable.
 
 ## 2. Connect the exact channel through Google
 

@@ -141,3 +141,31 @@ test('review package validates real decoded media, thumbnail, and ordered captio
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test('roadmap persists across SQLite restart without overwriting edits or duplicating ideas', async () => {
+  const fs = require('node:fs/promises');
+  const path = require('node:path');
+  const os = require('node:os');
+  const { Database } = require('../database/db');
+  const { seed } = require('../scripts/seed-simply-workshop');
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'simply-db-'));
+  const db = new Database();
+  db.dbPath = path.join(root, 'workshop.db');
+  process.env.EXPECTED_YOUTUBE_CHANNEL_ID = target;
+  try {
+    await db.initialize();
+    assert.deepEqual(await seed(db), { added: 15, planned: 15 });
+    await db.saveChannelProfile({ goal: 'An owner edit' });
+    await db.close();
+    await db.initialize();
+    assert.deepEqual(await seed(db), { added: 0, planned: 15 });
+    assert.equal((await db.getChannelProfile()).goal, 'An owner edit');
+    assert.equal((await db.listContentIdeas()).length, 15);
+    const backup = await db.backup();
+    assert.ok((await fs.stat(backup)).size > 0);
+  } finally {
+    delete process.env.EXPECTED_YOUTUBE_CHANNEL_ID;
+    await db.close();
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
