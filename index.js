@@ -3,6 +3,7 @@ require('dotenv').config();
 const express = require('express');
 const path = require('path');
 const fs = require('fs').promises;
+const { registerYouTubeOAuth } = require('./utils/web-youtube-oauth');
 const { Logger } = require('./utils/logger');
 const { Database } = require('./database/db');
 const { CredentialManager } = require('./utils/credential-manager');
@@ -379,6 +380,7 @@ class YouTubeAutomationAgent {
   setupAPI() {
     this.app.disable('x-powered-by');
     this.app.use(express.json({ limit: '1mb' }));
+    registerYouTubeOAuth(this.app, this.requireAPIKey(), this.credentials);
     this.app.use(express.static(path.join(__dirname, 'dashboard')));
 
     if (!process.env.API_KEY) {

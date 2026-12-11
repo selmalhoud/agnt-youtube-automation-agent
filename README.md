@@ -20,6 +20,10 @@ It researches topics, writes scripts, generates narration and visuals, assembles
 - **Learns from evidence, with your sign-off.** Lessons from analytics, retention curves, and comments shape future videos only after you approve them.
 - **Your choice of providers.** Eight text providers or OpenRouter, five AI video providers, or free local slideshow rendering.
 
+## Simply AI Business
+
+Use the [private browser production workshop](docs/simply-ai-business.md) for this fork’s safe setup, verified channel selection, and $0 workflow.
+
 ## Quick start
 
 You need:

@@ -1798,3 +1798,18 @@ const initialView = location.hash.slice(1);
 if (['overview', 'operator', 'pipeline', 'calendar', 'analytics', 'engagement', 'readiness', 'settings'].includes(initialView)) switchView(initialView);
 refreshDashboard();
 setInterval(() => refreshDashboard(true), 8000);
+
+
+const youtubeConnect = $('#youtube-connect');
+const youtubeConnectButton = $('#youtube-connect-button');
+if (youtubeConnect && youtubeConnectButton) {
+  youtubeConnect.hidden = false;
+  youtubeConnectButton.addEventListener('click', async () => {
+    try {
+      const result = await api('/api/oauth/youtube/start', { method: 'POST' });
+      location.assign(result.url);
+    } catch (error) {
+      showToast(error.message || 'YouTube authorization is not configured', 'error');
+    }
+  });
+}

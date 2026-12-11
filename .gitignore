@@ -90,3 +90,7 @@ data/thumbnails/
 
 # Claude worktrees
 .claude/worktrees/
+
+# Other generated materials and persistent production storage
+data/shorts/
+data/thumbnail-templates/

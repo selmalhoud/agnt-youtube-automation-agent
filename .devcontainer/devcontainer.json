@@ -1,0 +1,10 @@
+{
+  "name": "Simply AI Business (private workshop)",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+  "hostRequirements": { "cpus": 2 },
+  "forwardPorts": [3456],
+  "portsAttributes": {
+    "3456": { "label": "Private video dashboard", "onAutoForward": "notify" }
+  },
+  "postCreateCommand": "npm ci && npx playwright install --with-deps chromium"
+}
