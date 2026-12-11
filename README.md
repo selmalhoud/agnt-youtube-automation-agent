@@ -6,7 +6,7 @@ It researches topics, writes scripts, generates narration and visuals, assembles
 
 [![CI](https://github.com/darkzOGx/youtube-automation-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/darkzOGx/youtube-automation-agent/actions/workflows/ci.yml)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Node.js 18.17+](https://img.shields.io/badge/node-18.17%2B-43853d.svg)](package.json)
+[![Node.js 22.16+](https://img.shields.io/badge/node-22.16%2B-43853d.svg)](package.json)
 
 **Latest release:** v2.11.0 (October 13, 2026). See the [changelog](CHANGELOG.md) for release notes and what has landed on `master` since.
 
@@ -24,7 +24,7 @@ It researches topics, writes scripts, generates narration and visuals, assembles
 
 You need:
 
-- Node.js 18.17 or newer
+- Node.js 22.16 or newer
 - A Google account and YouTube Data API credentials ([setup steps](#youtube-required-free))
 - An API key for at least one [text provider](#text). Gemini has free tiers for text and narration.
 

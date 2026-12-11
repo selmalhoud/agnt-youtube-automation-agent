@@ -1,4 +1,4 @@
-const sqlite3 = require('sqlite3').verbose();
+const { DatabaseSync, backup } = require('node:sqlite');
 const path = require('path');
 const fs = require('fs').promises;
 const { Logger } = require('../utils/logger');
@@ -18,7 +18,9 @@ class Database {
       await fs.mkdir(path.dirname(this.dbPath), { recursive: true });
       
       // Connect to database
-      this.db = new sqlite3.Database(this.dbPath);
+      this.db = new DatabaseSync(this.dbPath, { enableForeignKeyConstraints: false });
+      // Preserve the upstream schema's polymorphic queue references (video or Short).
+      this.db.exec('PRAGMA busy_timeout = 5000');
       
       // Create tables
       await this.createTables();
@@ -2818,53 +2820,30 @@ class Database {
     return `${prefix}_${Date.now()}_${Math.random().toString(36).substring(7)}`;
   }
 
+  // Keep the promise-based interface while using Node's bundled SQLite driver.
+  bindingValues(params) {
+    return params.map(value => value === undefined ? null : typeof value === 'boolean' ? Number(value) : value);
+  }
+
   async executeQuery(query, params = []) {
-    return new Promise((resolve, reject) => {
-      this.db.run(query, params, function(error) {
-        if (error) {
-          reject(error);
-        } else {
-          resolve({ lastID: this.lastID, changes: this.changes });
-        }
-      });
-    });
+    const result = this.db.prepare(query).run(...this.bindingValues(params));
+    return { lastID: result.lastInsertRowid, changes: result.changes };
   }
 
   async getRow(query, params = []) {
-    return new Promise((resolve, reject) => {
-      this.db.get(query, params, (error, row) => {
-        if (error) {
-          reject(error);
-        } else {
-          resolve(row);
-        }
-      });
-    });
+    const row = this.db.prepare(query).get(...this.bindingValues(params));
+    return row ? { ...row } : undefined;
   }
 
   async getAllRows(query, params = []) {
-    return new Promise((resolve, reject) => {
-      this.db.all(query, params, (error, rows) => {
-        if (error) {
-          reject(error);
-        } else {
-          resolve(rows || []);
-        }
-      });
-    });
+    return this.db.prepare(query).all(...this.bindingValues(params)).map(row => ({ ...row }));
   }
 
   async close() {
-    if (this.db) {
-      return new Promise((resolve) => {
-        this.db.close((error) => {
-          if (error) {
-            this.logger.error('Error closing database:', error);
-          }
-          resolve();
-        });
-      });
-    }
+    if (!this.db) return;
+    const connection = this.db;
+    this.db = null;
+    connection.close();
   }
 
   async backup() {
@@ -2874,8 +2853,7 @@ class Database {
         `backup_${Date.now()}.db`
       );
       
-      const fs = require('fs').promises;
-      await fs.copyFile(this.dbPath, backupPath);
+      await backup(this.db, backupPath);
       
       this.logger.info(`Database backed up to: ${backupPath}`);
       return backupPath;
@@ -2896,7 +2874,7 @@ class Database {
       this.getRow('SELECT COUNT(*) as count FROM content_strategies'),
       this.getRow('SELECT COUNT(*) as count FROM scripts'),
       this.getRow('SELECT COUNT(*) as count FROM productions'),
-      this.getRow('SELECT COUNT(*) as count FROM publish_schedule WHERE status = "published"'),
+      this.getRow('SELECT COUNT(*) as count FROM publish_schedule WHERE status = ?', ['published']),
       this.getRow('SELECT COUNT(*) as count FROM analytics_reports')
     ]);
 

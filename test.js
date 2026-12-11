@@ -166,7 +166,7 @@ class SystemTest {
     await db.initialize();
 
     await db.executeQuery(
-      'INSERT INTO automation_events (event_type, status, data, created_at) VALUES (?, ?, ?, datetime("now"))',
+      'INSERT INTO automation_events (event_type, status, data, created_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)',
       ['test_event', 'success', JSON.stringify({ ok: true })]
     );
 
@@ -1969,7 +1969,7 @@ class SystemTest {
 
     // Discussion #74: sharp 0.33's wasm32 build crashes with @emnapi/runtime >= 1.4
     // (Termux and other platforms without a native binary).
-    const [major, minor] = require('sharp/package.json').version.split('.').map(Number);
+    const [major, minor] = require('sharp').versions.sharp.split('.').map(Number);
     if (major === 0 && minor < 34) {
       throw new Error(`sharp ${major}.${minor} cannot load its wasm32 build with current @emnapi/runtime`);
     }
