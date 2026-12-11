@@ -26,3 +26,26 @@ The repository's baseline generated caption timing is estimated; do not treat th
 The existing CI workflow now runs on the separate workflow branch as well as master, uses a standard hosted runner, and checks a clean install, lint, tests, and high/critical production advisories. Tests use fixtures instead of account credentials. CI success does not prove a live upload, a connected provider or a deployed service.
 
 Official references: [Google web-app OAuth](https://developers.google.com/youtube/data/guides/auth/server-side-web-apps), [channel validation](https://developers.google.com/youtube/v3/docs/channels/list), [Google token expiry](https://developers.google.com/identity/protocols/oauth2), [private port forwarding](https://docs.github.com/en/codespaces/developing-in-a-codespace/forwarding-ports-in-your-codespace), [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+
+## 5. Check a finished package offline
+
+Place the MP4, thumbnail, SubRip captions and plain-text or Markdown narration script in the same private folder. Save a `manifest.json` in that folder:
+
+```json
+{
+  "files": {
+    "video": "final.mp4",
+    "thumbnail": "thumbnail.jpg",
+    "captions": "captions.srt",
+    "script": "narration.txt"
+  },
+  "youtube": {
+    "title": "Your finished title",
+    "description": "Your reviewed description and links.",
+    "tags": ["small business", "automation", "tutorial"]
+  },
+  "sources": [{ "title": "Official documentation", "url": "https://developers.google.com/youtube" }]
+}
+```
+
+Run `npm run review:check -- path/to/manifest.json --launch` for the first video (omit `--launch` for videos with other specifications). It decodes both streams, checks dimensions, caption timing bounds and file checksums. It doesn't listen for wording or verify the sources, claims, rights, on-screen action or thumbnail design; those need review. It never uploads or reads account credentials. Do not commit the media to this public fork.

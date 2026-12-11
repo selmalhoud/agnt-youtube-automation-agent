@@ -114,3 +114,30 @@ test('official OAuth uses PKCE and refuses detached, replayed and wrong-channel 
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+test('review package validates real decoded media, thumbnail, and ordered captions', async () => {
+  const fs = require('node:fs/promises');
+  const path = require('node:path');
+  const os = require('node:os');
+  const sharp = require('sharp');
+  const { runFFmpeg } = require('../utils/ffmpeg');
+  const { verifyReviewPackage } = require('../utils/review-package');
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'simply-qc-'));
+  try {
+    await runFFmpeg(['-y', '-f', 'lavfi', '-i', 'color=c=0x0b1630:s=320x180:d=2', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', '-c:v', 'libx264', '-c:a', 'aac', '-shortest', path.join(root, 'fixture.mp4')]);
+    await sharp({ create: { width: 640, height: 360, channels: 3, background: '#73e4c5' } }).png().toFile(path.join(root, 'thumb.png'));
+    await fs.writeFile(path.join(root, 'narration.txt'), 'Temporary baseline verification fixture, fully synthetic and intended for offline quality test only. '.repeat(2));
+    const captions = path.join(root, 'captions.srt');
+    await fs.writeFile(captions, '1\n00:00:00,100 --> 00:00:01,200\nFixture captions\n');
+    const manifest = path.join(root, 'manifest.json');
+    await fs.writeFile(manifest, JSON.stringify({ files: { video: 'fixture.mp4', thumbnail: 'thumb.png', captions: 'captions.srt', script: 'narration.txt' }, youtube: { title: 'Offline tests', description: 'A test fixture, not a real YouTube upload.', tags: ['one', 'two', 'three'] }, sources: [{ title: 'YouTube developer documentation', url: 'https://developers.google.com/youtube' }] }));
+    const result = await verifyReviewPackage(manifest);
+    assert.equal(result.cues, 1);
+    assert.equal(result.sha256.video.length, 64);
+    await assert.rejects(verifyReviewPackage(manifest, { launch: true }), /5–8/);
+    await fs.writeFile(captions, '1\n00:00:00,100 --> 00:00:03,200\nFixture captions\n');
+    await assert.rejects(verifyReviewPackage(manifest), /outside the video/);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
